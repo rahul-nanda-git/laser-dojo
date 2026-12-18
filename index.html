@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Laser Dojo</title>
+<meta name="claude:search" content="Laser Dojo is a landscape full-body AR game: the camera tracks the player's whole body and draws them as a glowing neon skeleton, red lasers flash a warning and then fire through where they stand so they must duck, step or lean to dodge, while punching glowing orbs for points. Touch mode lets you drag a neon fighter instead. Dark neon arcade look.">
+<meta name="author" content="Rahul Nanda">
+<meta name="description" content="Laser Dojo, a full-body AR game by Rahul Nanda. Powered by Nearbuystore.in.">
+<meta name="copyright" content="© 2026 Rahul Nanda. All rights reserved.">
+<meta name="theme-color" content="#060814">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#060814;--cyan:#2de2ff;--red:#ff2a4a;--gold:#ffd23f;--lime:#9dff4a;--ink:#eaf6ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:18px/1.35 Rajdhani,system-ui,sans-serif;touch-action:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:700 20px Rajdhani,system-ui,sans-serif;border:2px solid var(--red);border-radius:14px;padding:10px 26px;min-height:52px;cursor:pointer;color:#fff;background:var(--red);box-shadow:0 0 22px rgba(255,42,74,.55)}
+button.alt{background:transparent;color:#ff8a9c}
+button:active{transform:scale(.97)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<video id="cam" playsinline muted style="display:none"></video>
+
+<style>
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));text-align:center;background:rgba(6,8,20,.62)}
+.screen[hidden]{display:none}
+.card{max-width:680px;width:100%;display:grid;gap:12px;justify-items:center}
+h1{font:400 clamp(40px,9vw,78px)/1 'Russo One',system-ui,sans-serif;margin:0;color:#fff;letter-spacing:.02em;text-shadow:0 0 10px var(--red),0 0 30px var(--red),0 0 60px rgba(255,42,74,.6)}
+.card p{margin:0}
+.how{display:flex;gap:10px 22px;flex-wrap:wrap;justify-content:center;font-size:16px}
+.how span{display:flex;gap:8px;align-items:center}
+.how i{display:inline-block;width:22px;height:4px;border-radius:2px;background:var(--red);box-shadow:0 0 8px var(--red)}
+.how u{display:inline-block;width:14px;height:14px;border-radius:50%;border:3px solid var(--lime);box-shadow:0 0 8px var(--lime)}
+.row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.note{font-size:15px;opacity:.8;min-height:20px}
+.big{font:400 64px/1 'Russo One',system-ui,sans-serif;color:var(--gold);text-shadow:0 0 22px rgba(255,210,63,.6)}
+.stats{display:flex;gap:26px;justify-content:center;font-size:17px}.stats b{color:var(--cyan);font-size:22px;display:block}
+#rotate{z-index:5;background:var(--bg)}
+#rotate svg{width:96px;height:96px}
+</style>
+<section class="screen" id="menu">
+  <div class="card">
+    <h1>LASER DOJO</h1>
+    <p>Prop your phone up sideways and step back until your whole body is on screen. Dodge the lasers and punch the orbs.</p>
+    <div class="how"><span><i></i>Laser: duck, step or lean away</span><span><u></u>Orb: punch it</span><span>Survive to reach higher levels</span></div>
+    <div class="row">
+      <button id="playCam">Play with camera</button>
+      <button id="playTouch" class="alt">Play with touch</button>
+    </div>
+    <p class="note" id="msg"></p>
+    <p class="note" id="bestMenu"></p>
+  </div>
+</section>
+<section class="screen" id="over" hidden>
+  <div class="card">
+    <p>Score</p>
+    <div class="big" id="final">0</div>
+    <div class="stats"><span><b id="stLevel">1</b>level</span><span><b id="stDodge">0</b>lasers dodged</span><span><b id="stOrbs">0</b>orbs punched</span><span><b id="stBest">0</b>best</span></div>
+    <p class="note" id="newBest"></p>
+    <div class="row"><button id="again">Play again</button><button id="home" class="alt">Menu</button></div>
+  </div>
+</section>
+<section class="screen" id="rotate" hidden>
+  <div class="card">
+    <svg viewBox="0 0 96 96" fill="none" stroke="#ff2a4a" stroke-width="4" stroke-linecap="round"><rect x="30" y="14" width="36" height="62" rx="6"/><path d="M14 66a36 36 0 0 0 30 22M14 66l-2 10M14 66l10 2"/></svg>
+    <p>Turn your phone sideways to play</p>
+  </div>
+</section>
+
+<script type="module">
+/* Laser Dojo © 2026 Rahul Nanda. All rights reserved. Powered by Nearbuystore.in */
+{
+const $=s=>document.querySelector(s);
+const cv=$('#game'),cx=cv.getContext('2d'),video=$('#cam');
+let W=0,H=0,U=1,rotated=false;
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;U=Math.min(W,H)/400;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0);cx.lineJoin=cx.lineCap='round';rotated=H>W*1.05;$('#rotate').hidden=!rotated}
+addEventListener('resize',resize);resize();
+
+let best=0;try{best=+localStorage.getItem('dojoBest')||0}catch(e){}
+const showBest=()=>{$('#bestMenu').textContent=best?`Best: ${best}`:''};showBest();
+
+// ---------- sound ----------
+let ac=null;
+function tone(f,d=.1,type='sine',v=.07,to=0){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;if(to)o.frequency.exponentialRampToValueAtTime(to,ac.currentTime+d);g.gain.value=v;g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}
+const buzz=ms=>{try{navigator.vibrate?.(ms)}catch(e){}};
+
+// ---------- body ----------
+// MediaPipe pose indices: 0 nose, 11/12 shoulders, 13/14 elbows, 15/16 wrists, 23/24 hips, 25/26 knees, 27/28 ankles
+const BONES=[[11,12],[11,23],[12,24],[23,24],[11,13],[13,15],[12,14],[14,16],[23,25],[25,27],[24,26],[26,28]];
+const HIT_BONES=[[11,12],[11,23],[12,24],[23,24],[11,13],[12,14],[23,25],[25,27],[24,26],[26,28],[11,24],[12,23]];
+let body=null,input='touch',landmarker=null,lastVT=-1,lastSeen=0;
+const ptr={x:0,y:0};
+const vis=i=>body&&body[i]&&body[i].v>.45;
+const mid=(a,b)=>({x:(body[a].x+body[b].x)/2,y:(body[a].y+body[b].y)/2});
+const scaleS=()=>body?Math.max(20*U,Math.hypot(body[11].x-body[12].x,body[11].y-body[12].y)/1.6):40*U;
+
+cv.addEventListener('pointermove',e=>{ptr.x=e.clientX;ptr.y=e.clientY});
+cv.addEventListener('pointerdown',e=>{ptr.x=e.clientX;ptr.y=e.clientY});
+
+function avatar(){
+  // a neon fighter whose chest follows your finger; hands reach for nearby orbs
+  const S=H*.1,px=ptr.x,py=Math.max(1.4*S,Math.min(H-3.4*S,ptr.y)),b=[];
+  const P=(i,x,y)=>b[i]={x,y,v:1};
+  P(0,px,py-1.05*S);P(11,px+.8*S,py);P(12,px-.8*S,py);P(23,px+.5*S,py+1.7*S);P(24,px-.5*S,py+1.7*S);
+  P(25,px+.6*S,py+2.6*S);P(26,px-.6*S,py+2.6*S);P(27,px+.65*S,py+3.4*S);P(28,px-.65*S,py+3.4*S);
+  for(const[sh,el,wr,dir]of[[11,13,15,1],[12,14,16,-1]]){
+    let tx=b[sh].x+dir*.9*S,ty=b[sh].y+1.5*S,bestD=2.6*S;
+    for(const o of orbs){const d=Math.hypot(o.x-b[sh].x,o.y-b[sh].y);if(d<bestD&&Math.sign(o.x-px||dir)===dir){bestD=d;tx=o.x;ty=o.y}}
+    const dx=tx-b[sh].x,dy=ty-b[sh].y,l=Math.hypot(dx,dy)||1,k=Math.min(1,2.3*S/l);
+    P(wr,b[sh].x+dx*k,b[sh].y+dy*k);P(el,(b[sh].x+b[wr].x)/2+dir*.35*S,(b[sh].y+b[wr].y)/2+.25*S);
+  }
+  return b;
+}
+
+async function startCamera(){
+  const msg=$('#msg');msg.textContent='Starting camera…';
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;await video.play();
+  msg.textContent='Loading body tracking…';
+  const v='0.10.14';
+  const {PoseLandmarker,FilesetResolver}=await import(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}/vision_bundle.mjs`);
+  const files=await FilesetResolver.forVisionTasks(`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}/wasm`);
+  const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:d},runningMode:'VIDEO',numPoses:1});
+  try{landmarker=await PoseLandmarker.createFromOptions(files,opts('GPU'))}
+  catch(e){landmarker=await PoseLandmarker.createFromOptions(files,opts('CPU'))}
+  msg.textContent='';
+}
+function coverRect(){const vw=video.videoWidth||1280,vh=video.videoHeight||720,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;return{ox:(W-dw)/2,oy:(H-dh)/2,dw,dh}}
+function track(now){
+  if(input==='touch'){body=avatar();lastSeen=now;return}
+  if(!landmarker||video.readyState<2||video.currentTime===lastVT)return;
+  lastVT=video.currentTime;
+  const r=landmarker.detectForVideo(video,now),lm=r.landmarks?.[0];
+  if(!lm)return;
+  const {ox,oy,dw,dh}=coverRect();
+  if(!body||now-lastSeen>500)body=lm.map(p=>({x:W-(ox+p.x*dw),y:oy+p.y*dh,v:p.visibility??1}));
+  else lm.forEach((p,i)=>{const b=body[i];b.x+=(W-(ox+p.x*dw)-b.x)*.65;b.y+=(oy+p.y*dh-b.y)*.65;b.v=p.visibility??1});
+  if(vis(11)&&vis(12))lastSeen=now;
+}
+
+// ---------- game ----------
+let state='menu',beams=[],orbs=[],sparks=[],texts=[],score=0,lives=3,t=0,level=1,beamT=2,orbT=.8,inv=0,flash=0,shake=0,combo=0,dodged=0,punched=0,calib=0;
+function start(mode){
+  input=mode;beams=[];orbs=[];sparks=[];texts=[];score=0;lives=3;t=0;level=1;beamT=2.2;orbT=.6;inv=0;combo=0;dodged=0;punched=0;calib=0;
+  state=mode==='cam'?'calib':'play';body=null;lastSeen=0;
+  if(mode==='touch'){ptr.x=W/2;ptr.y=H*.35}
+  $('#menu').hidden=true;$('#over').hidden=true;
+  try{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})}catch(e){}
+}
+function end(){
+  state='over';buzz([100,60,200]);tone(300,.7,'sawtooth',.09,50);
+  const nb=score>0&&score>best;if(nb){best=score;try{localStorage.setItem('dojoBest',best)}catch(e){}}
+  $('#final').textContent=score;$('#stLevel').textContent=level;$('#stDodge').textContent=dodged;$('#stOrbs').textContent=punched;$('#stBest').textContent=best;
+  $('#newBest').textContent=nb?'New best!':'';$('#over').hidden=false;
+}
+function burst(x,y,col,n=18,sp=300){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=(.3+Math.random())*sp*U;sparks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.4+Math.random()*.4,col})}}
+function say(x,y,text,col,size=24){texts.push({x,y,text,col,size,life:1})}
+
+function lineThrough(px,py,ang){const L=Math.hypot(W,H);return{x1:px-Math.cos(ang)*L,y1:py-Math.sin(ang)*L,x2:px+Math.cos(ang)*L,y2:py+Math.sin(ang)*L}}
+function spawnBeam(kind){
+  const c=mid(11,12),head=body[0],warn=Math.max(.75,1.5-level*.09);
+  let ln;
+  if(kind==='h')ln=lineThrough(W/2,head.y,0);                                  // at head height: duck
+  else if(kind==='v')ln=lineThrough(c.x,H/2,Math.PI/2);                        // through your middle: step aside
+  else{const a=(Math.random()<.5?-1:1)*(.45+Math.random()*.5);ln=lineThrough(c.x,c.y,a)} // diagonal: lean or move
+  beams.push({...ln,kind,t:0,warn,life:.5,hit:false});
+  tone(220,warn,'sine',.035,660);
+}
+function nextBeams(){
+  const r=Math.random(),kinds=['h','v','d'];
+  const k=kinds[Math.floor(Math.random()*3)];spawnBeam(k);
+  if(level>=3&&r<Math.min(.55,.15+level*.07)){let k2;do k2=kinds[Math.floor(Math.random()*3)];while(k2===k);setTimeout(()=>{if(state==='play'&&body)spawnBeam(k2)},level>=5?120:450)}
+}
+function spawnOrb(){
+  const S=scaleS(),c=mid(11,12),a=-Math.PI*(.05+Math.random()*.9)+(Math.random()<.3?Math.PI*.9:0),d=S*(1.6+Math.random()*1.1);
+  const r=Math.max(18*U,S*.42),x=Math.max(r+10,Math.min(W-r-10,c.x+Math.cos(a)*d)),y=Math.max(r+60*U,Math.min(H-r-10,c.y+Math.sin(a)*d));
+  const gold=Math.random()<.15;orbs.push({x,y,r,ttl:Math.max(1.6,3-level*.12),max:Math.max(1.6,3-level*.12),gold,born:performance.now()});
+}
+function lineDist(px,py,b){const dx=b.x2-b.x1,dy=b.y2-b.y1;return Math.abs((px-b.x1)*dy-(py-b.y1)*dx)/Math.hypot(dx,dy)}
+function bodyHit(b){
+  const w=9*U,S=scaleS();
+  if(vis(0)&&lineDist(body[0].x,body[0].y,b)<w+S*.55)return true;
+  for(const[a,c]of HIT_BONES){if(!vis(a)||!vis(c))continue;for(let s=0;s<=6;s++){const x=body[a].x+(body[c].x-body[a].x)*s/6,y=body[a].y+(body[c].y-body[a].y)*s/6;if(lineDist(x,y,b)<w+4*U)return true}}
+  return false;
+}
+
+function update(dt,now){
+  if(rotated)return;
+  const present=body&&now-lastSeen<900;
+  if(state==='calib'){
+    const ok=present&&[11,12,23,24].every(vis)&&(vis(25)||vis(26))&&body[0].y>H*.02;
+    calib=ok?calib+dt:Math.max(0,calib-dt*2);
+    if(calib>=3){state='play';tone(880,.25,'square',.06)}
+    return;
+  }
+  if(state!=='play'||!present)return;
+  t+=dt;level=1+Math.floor(t/20);
+  if(inv>0)inv-=dt;
+  beamT-=dt;if(beamT<=0){nextBeams();beamT=Math.max(1.1,3-level*.22)}
+  orbT-=dt;if(orbT<=0&&orbs.length<3){spawnOrb();orbT=Math.max(.6,1.3-level*.06)}
+  for(const b of beams){
+    b.t+=dt;
+    if(b.t>=b.warn&&!b.fired){b.fired=true;tone(1400,.18,'sawtooth',.07,200);shake=.12}
+    if(b.fired&&b.t<b.warn+b.life&&!b.hit&&inv<=0&&bodyHit(b)){
+      b.hit=true;lives--;inv=1.3;flash=.5;shake=.45;combo=0;buzz(250);tone(90,.5,'sawtooth',.12,40);
+      burst(body[0].x,body[0].y+scaleS(),'#ff2a4a',40,480);say(body[0].x,body[0].y-40*U,'HIT!','#ff5a6e',34);
+      if(lives<=0)return end();
+    }
+    if(b.t>=b.warn+b.life&&!b.done){b.done=true;if(!b.hit){dodged++;score+=5;say(W/2,H*.16,'DODGED +5','#2de2ff',22)}}
+  }
+  beams=beams.filter(b=>!b.done);
+  const S=scaleS(),hands=[15,16].filter(vis).map(i=>body[i]);
+  for(const o of orbs){
+    o.ttl-=dt;
+    if(hands.some(h=>Math.hypot(h.x-o.x,h.y-o.y)<o.r+S*.35)){
+      o.dead=true;combo++;punched++;const p=(o.gold?25:10)*Math.min(4,1+Math.floor(combo/5));score+=p;
+      burst(o.x,o.y,o.gold?'#ffd23f':'#9dff4a',22);buzz(20);tone(o.gold?1300:700+Math.min(12,combo)*40,.1,'triangle',.08);
+      say(o.x,o.y-o.r-10,combo>=5?`+${p} x${Math.min(4,1+Math.floor(combo/5))}`:`+${p}`,o.gold?'#ffd23f':'#9dff4a');
+    }else if(o.ttl<=0){o.dead=true;combo=0;burst(o.x,o.y,'#556',8,120)}
+  }
+  orbs=orbs.filter(o=>!o.dead);
+}
+
+// ---------- drawing ----------
+function drawBG(now){
+  if(input==='cam'&&video.readyState>=2){
+    const {ox,oy,dw,dh}=coverRect();cx.save();cx.translate(W,0);cx.scale(-1,1);cx.drawImage(video,ox,oy,dw,dh);cx.restore();
+    cx.fillStyle='rgba(6,8,20,.6)';cx.fillRect(0,0,W,H);
+  }else{
+    const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#060814');g.addColorStop(1,'#14081f');cx.fillStyle=g;cx.fillRect(0,0,W,H);
+    cx.strokeStyle='rgba(255,42,74,.18)';cx.lineWidth=2;
+    for(let i=1;i<6;i++){const x=W*i/6;cx.beginPath();cx.moveTo(x,0);cx.lineTo(x,H*.78);cx.stroke()}
+  }
+  const hy=H*.78;cx.strokeStyle='rgba(45,226,255,.22)';cx.lineWidth=1.5;cx.beginPath();
+  for(let i=-10;i<=10;i++){cx.moveTo(W/2+i*W*.03,hy);cx.lineTo(W/2+i*W*.2,H)}
+  for(let j=1;j<7;j++){const y=hy+(H-hy)*(j/7)**1.6;cx.moveTo(0,y);cx.lineTo(W,y)}cx.stroke();
+}
+function drawBody(now){
+  if(!body)return;
+  if(inv>0&&(now/90|0)%2)return;
+  const col=input==='touch'?'#2de2ff':'#2de2ff',S=scaleS();
+  cx.shadowColor=col;cx.shadowBlur=16*U;cx.strokeStyle=col;cx.lineWidth=Math.max(4,S*.22);
+  cx.beginPath();for(const[a,b]of BONES){if(!vis(a)||!vis(b))continue;cx.moveTo(body[a].x,body[a].y);cx.lineTo(body[b].x,body[b].y)}cx.stroke();
+  if(vis(0)&&vis(11)&&vis(12)){const n=mid(11,12),hx=(body[0].x*2+n.x)/3,hy=body[0].y-S*.1;cx.lineWidth=Math.max(3,S*.14);cx.beginPath();cx.arc(hx,hy,S*.55,0,7);cx.stroke();cx.beginPath();cx.moveTo(n.x,n.y);cx.lineTo(hx,hy+S*.55);cx.stroke()}
+  for(const i of[15,16]){if(!vis(i))continue;cx.fillStyle='#9dff4a';cx.shadowColor='#9dff4a';cx.beginPath();cx.arc(body[i].x,body[i].y,S*.3,0,7);cx.fill()}
+  cx.shadowBlur=0;
+}
+function drawBeam(b,now){
+  cx.save();
+  if(!b.fired){
+    const k=b.t/b.warn,blink=(now/(k>.6?60:130)|0)%2;
+    cx.strokeStyle=`rgba(255,42,74,${blink?.85:.35})`;cx.lineWidth=2;cx.setLineDash([14*U,10*U]);
+    cx.beginPath();cx.moveTo(b.x1,b.y1);cx.lineTo(b.x2,b.y2);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle='rgba(255,42,74,.08)';cx.lineWidth=22*U*k;cx.strokeStyle='rgba(255,42,74,.12)';cx.beginPath();cx.moveTo(b.x1,b.y1);cx.lineTo(b.x2,b.y2);cx.stroke();
+  }else{
+    const a=1-(b.t-b.warn)/b.life;
+    cx.shadowColor='#ff2a4a';cx.shadowBlur=30*U;cx.strokeStyle=`rgba(255,42,74,${.5+.5*a})`;cx.lineWidth=18*U*a+4;
+    cx.beginPath();cx.moveTo(b.x1,b.y1);cx.lineTo(b.x2,b.y2);cx.stroke();
+    cx.shadowBlur=0;cx.strokeStyle=`rgba(255,255,255,${a})`;cx.lineWidth=4*U*a+1;cx.beginPath();cx.moveTo(b.x1,b.y1);cx.lineTo(b.x2,b.y2);cx.stroke();
+  }
+  cx.restore();
+}
+function drawOrb(o,now){
+  const col=o.gold?'#ffd23f':'#9dff4a',pulse=1+Math.sin(now/140)*.06,grow=Math.min(1,(now-o.born)/180);
+  cx.save();cx.translate(o.x,o.y);cx.scale(grow*pulse,grow*pulse);
+  cx.shadowColor=col;cx.shadowBlur=20*U;cx.fillStyle=col+'2e';cx.strokeStyle=col;cx.lineWidth=3*U;
+  cx.beginPath();cx.arc(0,0,o.r,0,7);cx.fill();cx.stroke();
+  cx.shadowBlur=0;cx.lineWidth=4*U;cx.beginPath();cx.arc(0,0,o.r+7*U,-Math.PI/2,-Math.PI/2+Math.PI*2*Math.max(0,o.ttl/o.max));cx.stroke();
+  cx.fillStyle=col;cx.beginPath();cx.arc(0,0,o.r*.3,0,7);cx.fill();
+  cx.restore();
+}
+function glow(s,x,y,size,col,align='center'){cx.font=`400 ${size}px 'Russo One',system-ui`;cx.textAlign=align;cx.textBaseline='middle';cx.shadowColor=col;cx.shadowBlur=14;cx.fillStyle=col;cx.fillText(s,x,y);cx.shadowBlur=0}
+function drawHUD(now){
+  const L=Math.max(18,parseInt(getComputedStyle(document.body).paddingLeft)||0)+18,T=30*Math.max(1,U*.8),f=Math.max(1,U*.8);
+  if(state==='calib'){
+    const sec=3-Math.floor(calib);
+    glow(calib>0?String(Math.max(1,sec)):'Step back so your whole body fits',W/2,H*.2,calib>0?64*f:Math.max(20,24*f),calib>0?'#ffd23f':'#2de2ff');
+    if(!calib)glow('Head to knees, about 2 metres from the phone',W/2,H*.2+36*f,Math.max(15,16*f),'#eaf6ff');
+    return;
+  }
+  glow(score,L,T,32*f,'#ffffff','left');
+  glow(`LEVEL ${level}`,W/2,T,18*f,'#ff8a9c');
+  for(let i=0;i<3;i++){const x=W-L-i*30*U-12,y=T,on=i<lives;cx.save();cx.translate(x,y);cx.strokeStyle=on?'#ff2a4a':'rgba(255,42,74,.3)';cx.fillStyle=on?'rgba(255,42,74,.55)':'transparent';cx.lineWidth=2.5;cx.shadowColor='#ff2a4a';cx.shadowBlur=on?10:0;cx.beginPath();for(let k=0;k<6;k++){const a=k*Math.PI/3+Math.PI/6;cx.lineTo(Math.cos(a)*11*U,Math.sin(a)*11*U)}cx.closePath();cx.fill();cx.stroke();cx.restore()}
+  if(input==='cam'&&(!body||now-lastSeen>900))glow('Step back into view',W/2,H/2,Math.max(20,26*f),'#2de2ff');
+  if(input==='touch'&&t<4)glow('Drag the fighter to dodge. Hands grab nearby orbs.',W/2,H*.15,Math.max(15,17*f),'#2de2ff');
+}
+function drawFX(dt){
+  for(const s of sparks){s.life-=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=500*U*dt;cx.globalAlpha=Math.max(0,s.life*1.8);cx.fillStyle=s.col;cx.fillRect(s.x-2,s.y-2,4,4)}
+  for(const tx of texts){tx.life-=dt;tx.y-=40*U*dt;cx.globalAlpha=Math.max(0,tx.life);glow(tx.text,tx.x,tx.y,tx.size*Math.max(.8,U*.8),tx.col)}
+  cx.globalAlpha=1;sparks=sparks.filter(s=>s.life>0);texts=texts.filter(s=>s.life>0);
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(state!=='menu'&&state!=='over'||input==='touch')try{track(now)}catch(e){}
+  update(dt,now);
+  cx.save();if(shake>0){shake-=dt;cx.translate((Math.random()-.5)*16,(Math.random()-.5)*16)}
+  drawBG(now);beams.forEach(b=>drawBeam(b,now));orbs.forEach(o=>drawOrb(o,now));if(state==='play'||state==='calib')drawBody(now);drawFX(dt);
+  if(flash>0){flash-=dt;cx.fillStyle=`rgba(255,30,60,${flash*.55})`;cx.fillRect(0,0,W,H)}
+  cx.restore();
+  if(state==='play'||state==='calib')drawHUD(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function unlockAudio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+$('#playCam').onclick=async()=>{
+  unlockAudio();
+  try{if(!landmarker)await startCamera();start('cam')}
+  catch(e){$('#msg').textContent="The camera isn't available here, so try touch mode. In the installed app it asks for camera permission."}
+};
+$('#playTouch').onclick=()=>{unlockAudio();start('touch')};
+$('#again').onclick=()=>start(input);
+$('#home').onclick=()=>{state='menu';beams=[];orbs=[];$('#over').hidden=true;$('#menu').hidden=false;showBest()};
+
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
